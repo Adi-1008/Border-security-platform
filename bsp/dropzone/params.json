@@ -1,0 +1,19 @@
+{
+ "v_slow_mps": 6.0,
+ "v_fast_mps": 12.0,
+ "fast_window_s": 25.0,
+ "drop_min_mps": 7.0,
+ "alt_gate_m": 100.0,
+ "dwell_rows": 3,
+ "max_heading_spread_deg": 360.0,
+ "max_creep_speed_std_mps": 99.0,
+ "require_inbound": true,
+ "inbound_n_m": -30.0,
+ "min_northward_frac": 0.5,
+ "n_min_m": 500.0,
+ "min_age_s": 20.0,
+ "slow_leg_m": 108.7,
+ "alt_min_m": 5.0,
+ "alt_max_m": 100.0,
+ "name": "physics-v1"
+}

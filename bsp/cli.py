@@ -10,6 +10,8 @@
   features      build labelled ML feature tables from the lake (labels from sim.truth)
   report        data-quality report: every cleaning stage scored against sim.truth
   archive       run the cold-path archiver against Kafka -> MinIO
+  dataset       generate the seeded ML dataset (track rows + drop events) from many simulation runs
+  dropzone      fit + score the drop-zone physics baseline on the seeded dataset (train/test split by seed)
   seed-postgis  load sensors, geofences, corridors, synthetic seizure history
 """
 from __future__ import annotations
@@ -95,6 +97,18 @@ def cmd_report(a):
         print(md)
 
 
+def cmd_dataset(a):
+    from .dataset import generate
+    seeds = list(range(a.seed_start, a.seed_end))
+    m = generate(seeds, a.out, a.scenario, a.workers, a.keep_lakes)
+    print(json.dumps({k: v for k, v in m.items() if k != "per_seed"}, indent=1))
+
+
+def cmd_dropzone(a):
+    from .dropzone.run import run
+    print(run(a.data, a.fit, a.out, predictor=a.predictor))
+
+
 def cmd_seed(a):
     from .seed import seed_postgis
     seed_postgis(a.seed)
@@ -132,6 +146,15 @@ def main(argv=None):
     sp.add_argument("--lake", default="./lake"); sp.set_defaults(f=cmd_features)
     sp = sub.add_parser("report"); sp.add_argument("--sink", choices=["s3", "local"], default="local")
     sp.add_argument("--lake", default="./lake"); sp.add_argument("--out", default=None); sp.set_defaults(f=cmd_report)
+    sp = sub.add_parser("dataset"); sp.add_argument("--seed-start", type=int, default=0)
+    sp.add_argument("--seed-end", type=int, default=300, help="exclusive"); sp.add_argument("--out", default="./dataset")
+    sp.add_argument("--scenario", default="random"); sp.add_argument("--workers", type=int, default=1)
+    sp.add_argument("--keep-lakes", default=None, help="keep each run's lake under this dir (one subdir per seed)")
+    sp.set_defaults(f=cmd_dataset)
+    sp = sub.add_parser("dropzone"); sp.add_argument("--data", default="./dataset")
+    sp.add_argument("--fit", action="store_true", help="refit the physics parameters on TRAIN seeds (writes params.json)")
+    sp.add_argument("--predictor", choices=["physics", "learned"], default="learned")
+    sp.add_argument("--out", default=None); sp.set_defaults(f=cmd_dropzone)
     sp = sub.add_parser("seed-postgis"); sp.add_argument("--seed", type=int, default=7); sp.set_defaults(f=cmd_seed)
     a = p.parse_args(argv)
     a.f(a)

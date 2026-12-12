@@ -14,7 +14,9 @@ TOPIC_RAW_RF = "raw.rf"
 TOPIC_RAW_EO = "raw.eo"
 TOPIC_RAW_MAVLINK = "raw.mavlink"
 TOPIC_RAW_CUAS = "raw.cuas"
-RAW_TOPICS = [TOPIC_RAW_RADAR, TOPIC_RAW_RF, TOPIC_RAW_EO, TOPIC_RAW_MAVLINK, TOPIC_RAW_CUAS]
+TOPIC_RAW_ACOUSTIC = "raw.acoustic"
+RAW_TOPICS = [TOPIC_RAW_RADAR, TOPIC_RAW_RF, TOPIC_RAW_EO, TOPIC_RAW_MAVLINK, TOPIC_RAW_CUAS,
+              TOPIC_RAW_ACOUSTIC]
 
 TOPIC_CANONICAL = "telemetry.canonical"   # HOT PATH: consumed by fusion (Step 3+)
 TOPIC_DEADLETTER = "telemetry.deadletter"  # malformed / unparseable raw messages

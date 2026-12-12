@@ -5,6 +5,7 @@ import psycopg
 
 from . import config, geo
 from .gateway.registry import load_registry
+from .sim.hotspots import HOTSPOTS, HOTSPOT_SIGMA_M
 
 
 def _poly(rect, s):
@@ -19,7 +20,7 @@ def seed_postgis(seed: int = 7):
     rng = np.random.default_rng(seed)
     with psycopg.connect(s.pg_dsn) as conn, conn.cursor() as cur:
         cur.execute("TRUNCATE sensors, geofences, friendly_corridors, seizures RESTART IDENTITY")
-        types = {"RDR": "radar", "RF-": "rf", "EO-": "eo", "CUA": "cuas", "MAV": "mavlink"}
+        types = {"RDR": "radar", "RF-": "rf", "EO-": "eo", "CUA": "cuas", "MAV": "mavlink", "ACU": "acoustic"}
         for sid, i in load_registry().items():
             cur.execute("INSERT INTO sensors VALUES (%s,%s,ST_SetSRID(ST_MakePoint(%s,%s,%s),4326)::geography)",
                         (sid, types[sid[:3]], i.lon, i.lat, i.alt_m))
@@ -32,10 +33,10 @@ def seed_postgis(seed: int = 7):
         cur.execute("INSERT INTO friendly_corridors(name,geom) VALUES (%s, ST_GeogFromText(%s))",
                     ("patrol_alpha", _poly(((-2500, 1300), (2500, 1700)), s)))
         # synthetic seizure history: gaussian clusters around 3 recurring drop areas
-        centers = [(-400, 2400), (1300, 2800), (-2000, 2200)]
+        centers = list(HOTSPOTS)
         for i in range(150):
             cx, cy = centers[int(rng.integers(0, 3))]
-            lat, lon, _ = geo.enu_to_lla(cx + rng.normal(0, 300), cy + rng.normal(0, 300), 0, s.origin_lat, s.origin_lon)
+            lat, lon, _ = geo.enu_to_lla(cx + rng.normal(0, HOTSPOT_SIGMA_M), cy + rng.normal(0, HOTSPOT_SIGMA_M), 0, s.origin_lat, s.origin_lon)
             cur.execute("INSERT INTO seizures(seized_at,geom,payload_kg,launch_corridor) VALUES "
                         "(now() - (%s || ' days')::interval, ST_SetSRID(ST_MakePoint(%s,%s),4326)::geography, %s, %s)",
                         (int(rng.integers(1, 700)), lon, lat, float(rng.uniform(0.5, 5)), f"corridor_{centers.index((cx, cy))}"))

@@ -2,6 +2,8 @@ __pycache__/
 *.egg-info/
 lake/
 lake_*/
+dataset/
+dataset_*/
 .pytest_cache/
 .venv/
 

@@ -107,7 +107,7 @@ def build_report(lake: Lake) -> dict:
 
     # -- coverage per actor per modality (from gated, labelled) -------------------------------------------------
     feats = build_features(lake)
-    cov: Dict[str, dict] = {a: {"actor_type": idx.actor_type(a), "radar": 0, "eo": 0, "rf": 0, "cuas": 0}
+    cov: Dict[str, dict] = {a: {"actor_type": idx.actor_type(a), "radar": 0, "eo": 0, "rf": 0, "cuas": 0, "acoustic": 0}
                             for a in idx.actors()}
     for mod, rows in feats.items():
         for r in rows:
@@ -116,7 +116,7 @@ def build_report(lake: Lake) -> dict:
                 cov[a][mod] += 1
     rep["coverage_unambiguous_labels"] = cov
     rep["bearing_only_ambiguity"] = {m: _rate(sum(1 for r in feats[m] if r.get("label_ambiguous")), len(feats[m]))
-                                     for m in ("eo", "rf", "cuas")}
+                                     for m in ("eo", "rf", "cuas", "acoustic")}
     trk = lake.pylist("tracks")
     if trk:
         rep["tracking"] = evaluate_tracks(trk, truth)
@@ -177,7 +177,7 @@ def render_markdown(rep: dict) -> str:
               "horizontal error is the trustworthy number there._", ""]
     cov = rep["coverage_unambiguous_labels"]
     L += ["## Sensor coverage per actor (unambiguous labels only)",
-          _t(["actor", "type", "radar", "eo", "rf", "cuas"], [(a, x["actor_type"], x["radar"], x["eo"], x["rf"], x["cuas"])
+          _t(["actor", "type", "radar", "eo", "rf", "cuas", "acoustic"], [(a, x["actor_type"], x["radar"], x["eo"], x["rf"], x["cuas"], x["acoustic"])
                                                            for a, x in cov.items()]), "",
           f"Share of bearing-only/angular labels that are ambiguous (several actors in the error cone): {rep['bearing_only_ambiguity']}", ""]
     return "\n".join(L)
