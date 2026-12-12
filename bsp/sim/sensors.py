@@ -6,6 +6,7 @@ formats) so the gateway adapters have real normalisation work to do.
 """
 from __future__ import annotations
 import math
+import zlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import List, Tuple
@@ -161,6 +162,54 @@ class EOCamera(Sensor):
                         "vfov_deg": self.vfov, "img_w": self.w, "img_h": self.h},
                "detections": dets}
         return [(config.TOPIC_RAW_EO, self.sensor_id, msg, self.ts(ctx, t))]
+
+
+class AcousticNode(Sensor):
+    """Cheap passive microphone-array node (ASSUMED physics, not validated against any real device).
+
+    Detection SNR = source level - spreading loss - air absorption - ambient noise + processing gain. Ambient noise
+    rises with wind, so range shrinks in wind/farm noise (nominal ~250 m at 40 dB ambient and 3 m/s wind). Birds are
+    quiet and non-tonal (source level far below drones). It needs no RF link and no GPS, so zero-RF drones are
+    visible to it. Reports direction of arrival only (no range, no elevation); sigma 6 deg.
+    Constants below are assumptions to be replaced by field data.
+    """
+    rate_hz = 1.0
+    SL_DB = {"hostile_drone": 80.0, "friendly_drone": 78.0, "bird": 50.0}   # source level at 1 m, dB(A)
+    PAYLOAD_DB = 3.0                # a loaded drone's rotors work harder
+    ABSORPTION_DB_PER_M = 0.01
+    PROCESSING_GAIN_DB = 18.0       # narrowband tonal detection gain
+    DETECT_SNR_DB = 6.0
+
+    def __init__(self, sensor_id, pos_enu, ambient_db: float = 40.0, false_alarm_per_s: float = 0.004,
+                 clock_offset_s: float = 0.0):
+        super().__init__(sensor_id, pos_enu, clock_offset_s)
+        self.ambient_db, self.fa = ambient_db, false_alarm_per_s
+
+    def _msg(self, ctx, t, az, snr, f0):
+        return {"node": self.sensor_id, "t_ms": int(self.ts(ctx, t) * 1000), "doa_rad": round(math.radians(az), 4),
+                "snr_db": round(float(snr), 1), "f0_hz": round(float(f0), 1)}
+
+    def sample(self, t, actors, rng, ctx):
+        out = []
+        wind = math.hypot(*ctx.wind)
+        noise = self.ambient_db + 1.5 * wind
+        for a in actors:
+            if not a.active:
+                continue
+            az, el, r = geo.az_el_range(*self.rel(a))
+            sl = self.SL_DB.get(a.actor_type, 60.0) + (self.PAYLOAD_DB if getattr(a, "payload", False) else 0.0)
+            spl = sl - 20 * math.log10(max(r, 1.0)) - self.ABSORPTION_DB_PER_M * r
+            snr = spl - noise + self.PROCESSING_GAIN_DB + rng.normal(0, 2.0)
+            if rng.random() > 1.0 / (1.0 + math.exp(-(snr - self.DETECT_SNR_DB) / 2.0)):
+                continue
+            f0 = 120.0 + zlib.crc32(a.actor_id.encode()) % 100 + rng.normal(0, 2.0)   # stable per-airframe tone
+            out.append((config.TOPIC_RAW_ACOUSTIC, self.sensor_id,
+                        self._msg(ctx, t, (az + rng.normal(0, 6.0)) % 360, snr, f0), self.ts(ctx, t)))
+        for _ in range(rng.poisson(self.fa)):      # wind gusts / vehicles / animals
+            out.append((config.TOPIC_RAW_ACOUSTIC, self.sensor_id,
+                        self._msg(ctx, t, float(rng.uniform(0, 360)), rng.normal(self.DETECT_SNR_DB + 0.5, 1.0),
+                                  rng.uniform(80, 300)), self.ts(ctx, t)))
+        return out
 
 
 class MavlinkLink(Sensor):

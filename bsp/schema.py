@@ -23,6 +23,7 @@ class SensorType(str, Enum):
     EO = "eo"            # electro-optical / thermal camera
     MAVLINK = "mavlink"  # friendly UAV blue-force telemetry
     CUAS = "cuas"        # third-party anti-drone system alert
+    ACOUSTIC = "acoustic"  # passive microphone-array node (short range, bearing-only)
 
 
 class MeasKind(str, Enum):
@@ -60,6 +61,10 @@ class Measurement(BaseModel):
     freq_mhz: Optional[float] = None
     rssi_dbm: Optional[float] = None
     rf_signature: Optional[str] = None  # e.g. "ISM_2G4", "FRIENDLY_ENC", "NONE"
+
+    # acoustic node (bearing-only; works for drones with no RF link and no GPS)
+    snr_db: Optional[float] = None        # post-processing detection SNR
+    tone_hz: Optional[float] = None       # dominant blade-pass tone
 
     # EO / classification hint from the camera's own detector (Step 2 ML re-classifies)
     eo_class: Optional[str] = None

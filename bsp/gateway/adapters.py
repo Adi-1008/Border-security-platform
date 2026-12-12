@@ -166,8 +166,25 @@ class CUASAdapter(Adapter):
             alert_threat_level=self._LEVEL.get(str(p.get("severity", "LOW")).upper(), 1))]
 
 
+class AcousticAdapter(Adapter):
+    """Microphone-array node: direction of arrival (radians) + post-processing SNR + dominant tone.
+    Bearing-only like RF, but independent of any radio link or GPS, so zero-RF drones are visible to it."""
+    sensor_type = SensorType.ACOUSTIC
+
+    def adapt(self, p, rx_ms):
+        node, t_ms, doa, snr, f0 = _need(p, "node", "t_ms", "doa_rad", "snr_db", "f0_hz")
+        pose = self.pose(node)
+        snr = _num(snr, "snr_db")
+        return [Measurement(
+            msg_id=_mid(p), sensor_id=node, sensor_type=self.sensor_type, kind=MeasKind.BEARING_ONLY,
+            t_event_ms=int(_num(t_ms, "t_ms")), t_ingest_ms=rx_ms, sensor_lat=pose.lat, sensor_lon=pose.lon,
+            sensor_alt_m=pose.alt_m, azimuth_deg=math.degrees(_num(doa, "doa_rad")) % 360.0, sigma_az_deg=6.0,
+            snr_db=snr, tone_hz=_num(f0, "f0_hz"), quality=min(1.0, max(0.0, snr / 30.0)))]
+
+
 def build_adapters(registry) -> Dict[str, Adapter]:
     from .. import config
     return {config.TOPIC_RAW_RADAR: RadarAdapter(registry), config.TOPIC_RAW_RF: RFAdapter(registry),
             config.TOPIC_RAW_EO: EOAdapter(registry), config.TOPIC_RAW_MAVLINK: MavlinkAdapter(registry),
-            config.TOPIC_RAW_CUAS: CUASAdapter(registry)}
+            config.TOPIC_RAW_CUAS: CUASAdapter(registry),
+            config.TOPIC_RAW_ACOUSTIC: AcousticAdapter(registry)}

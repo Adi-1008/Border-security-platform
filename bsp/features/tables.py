@@ -4,6 +4,7 @@ One table per modality (rows = individual measurements that survived cleaning):
   radar : kinematics/geometry + SNR (drone-vs-bird, payload cues);        label = target actor / outlier
   eo    : camera class guess, confidence, payload flag, angles;           label = nearest actor in angle
   rf    : frequency, RSSI, signature, bearing (IFF / zero-RF cue);        label = nearest actor in angle
+  acoustic: microphone-node SNR + blade tone + bearing (zero-RF cue); label = nearest actor in angle
   cuas  : third-party alert bearing/range/threat;                         label = nearest actor (none = spurious)
 Bearing-only labels are ambiguous when several actors share the sensor's error cone: such rows carry
 label_ambiguous=True and should be excluded from training (or down-weighted).
@@ -31,7 +32,7 @@ def _base(m, label_actor, label_type, label_kind) -> dict:
 
 def build_features(lake: Lake) -> Dict[str, List[dict]]:
     idx = TruthIndex(lake.pylist("truth"))
-    out: Dict[str, List[dict]] = {"radar": [], "eo": [], "rf": [], "cuas": []}
+    out: Dict[str, List[dict]] = {"radar": [], "eo": [], "rf": [], "cuas": [], "acoustic": []}
     for row in lake.pylist("gated"):
         m = SimpleNamespace(**row)
         st = m.sensor_type
@@ -43,7 +44,7 @@ def build_features(lake: Lake) -> Dict[str, List[dict]]:
                      ground_range_m=m.range_m * math.cos(el), height_m=m.sensor_alt_m + m.range_m * math.sin(el),
                      radial_speed_mps=m.radial_speed_mps, snr_db=(m.quality or 0.0) * 25.0)
             out["radar"].append(r)
-        elif st in ("eo", "rf", "cuas"):
+        elif st in ("eo", "rf", "cuas", "acoustic"):
             lab = label_angular(m, idx)
             r = _base(m, lab.actor_id, lab.actor_type, "matched" if lab.actor_id else "unmatched")
             r.update(azimuth_deg=m.azimuth_deg, label_az_err_deg=lab.az_err_deg, label_n_candidates=lab.n_candidates,
@@ -55,6 +56,8 @@ def build_features(lake: Lake) -> Dict[str, List[dict]]:
                          eo_class_correct=None if truth_drone is None else ((m.eo_class == "drone") == truth_drone))
             elif st == "rf":
                 r.update(freq_mhz=m.freq_mhz, rssi_dbm=m.rssi_dbm, rf_signature=m.rf_signature)
+            elif st == "acoustic":
+                r.update(snr_db=m.snr_db, tone_hz=m.tone_hz)
             else:
                 r.update(range_m=m.range_m, alert_threat_level=m.alert_threat_level)
             out[st].append(r)
